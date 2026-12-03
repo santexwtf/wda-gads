@@ -1,0 +1,55 @@
+name: Build shamanec WebDriverAgent IPA (unsigned)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout shamanec WebDriverAgent
+        uses: actions/checkout@v4
+        with:
+          repository: shamanec/WebDriverAgent
+          ref: master
+          path: WebDriverAgent
+
+      - name: Build WDA (no codesign)
+        working-directory: WebDriverAgent
+        run: |
+          set -e
+          xcodebuild build-for-testing \
+            -project WebDriverAgent.xcodeproj \
+            -scheme WebDriverAgentRunner \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Package as IPA
+        working-directory: WebDriverAgent
+        run: |
+          set -e
+          APP=$(find build -name "WebDriverAgentRunner-Runner.app" -type d | head -n 1)
+          if [ -z "$APP" ]; then
+            echo "App not found"
+            exit 1
+          fi
+          echo "Found: $APP"
+          rm -rf Payload
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr WebDriverAgent-shamanec.ipa Payload
+          ls -la WebDriverAgent-shamanec.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebDriverAgent-shamanec-unsigned
+          path: WebDriverAgent/WebDriverAgent-shamanec.ipa
+          retention-days: 14
